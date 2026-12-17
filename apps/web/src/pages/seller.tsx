@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { MessageCircle } from "lucide-react";
 import { useParams } from "@tanstack/react-router";
+import { useState } from "react";
 import { MotorcycleCard } from "./home";
 import { InterestForm } from "../components/interest-form";
+import { defaultMotorcycleGroup, MotorcycleGroupFilter } from "../components/motorcycle-group-filter";
 import { Card } from "../components/ui/card";
 import { api, sellerPhotoUrl } from "../lib/api";
 import type { Motorcycle, Seller } from "../lib/types";
@@ -11,6 +13,7 @@ type SellerCatalog = { seller: Seller & { motorcycles: Motorcycle[] } };
 
 export function SellerPage() {
   const { slug } = useParams({ from: "/vendedor/$slug" });
+  const [group, setGroup] = useState(defaultMotorcycleGroup);
   const query = useQuery({
     queryKey: ["seller-catalog", slug],
     queryFn: async () => (await api.get<SellerCatalog>(`/public/sellers/${encodeURIComponent(slug)}`)).data.seller,
@@ -18,6 +21,9 @@ export function SellerPage() {
   if (query.isLoading) return <div className="page-wrap py-24 text-center text-sm text-muted">Carregando catálogo...</div>;
   if (query.isError || !query.data) return <div className="page-wrap py-24 text-center"><p className="text-lg font-bold">Este catálogo não está disponível.</p></div>;
   const seller = query.data;
+  const motorcycles = group
+    ? seller.motorcycles.filter((motorcycle) => motorcycle.group?.toLocaleLowerCase("pt-BR") === group.toLocaleLowerCase("pt-BR"))
+    : seller.motorcycles;
   document.title = `Catálogo de ${seller.name} | Independência Motos`;
   return (
     <div className="page-wrap py-12 sm:py-16">
@@ -31,7 +37,8 @@ export function SellerPage() {
       <section className="py-14">
         <p className="text-xs font-extrabold uppercase tracking-[.2em] text-pine">Meu catálogo</p>
         <h2 className="mt-3 font-display text-3xl font-black tracking-tight">Motocicletas disponíveis</h2>
-        {seller.motorcycles.length ? <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{seller.motorcycles.map((motorcycle) => <MotorcycleCard key={motorcycle.id} motorcycle={motorcycle} sellerSlug={seller.slug} />)}</div> : <p className="mt-5 text-sm text-muted">Nenhuma motocicleta disponível neste catálogo no momento.</p>}
+        <MotorcycleGroupFilter group={group} onChange={setGroup} />
+        {motorcycles.length ? <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{motorcycles.map((motorcycle) => <MotorcycleCard key={motorcycle.id} motorcycle={motorcycle} sellerSlug={seller.slug} />)}</div> : <p className="mt-5 text-sm text-muted">{seller.motorcycles.length ? "Nenhuma motocicleta disponível neste grupo." : "Nenhuma motocicleta disponível neste catálogo no momento."}</p>}
       </section>
       <section className="mx-auto max-w-2xl">
         <Card className="rounded-[2rem] p-6 sm:p-9">

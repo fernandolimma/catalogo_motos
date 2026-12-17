@@ -112,6 +112,7 @@ O catálogo e o CRM podem ser instalados pelo menu do navegador, em HTTPS ou em 
 ### Catálogo e captação
 
 - Catálogo público paginado com busca textual, marca e faixa de preço suportadas pela API.
+- Na página inicial e nos catálogos dos vendedores, os filtros por grupo usam os grupos cadastrados em Configurações; “Street” é selecionado inicialmente e “Todos” também inclui motos sem grupo.
 - Detalhe por slug, galeria cadastrada, ficha técnica, preço e dados do vendedor principal.
 - Catálogo público individual por vendedor e identificação de vendedor/moto no formulário.
 - Formulário valida nome, telefone, e-mail obrigatório, mensagem, horário e consentimento; registra página/UTM, consentimento e atividade.

@@ -11,6 +11,7 @@ const catalogQuery = z.object({
   q: z.string().trim().max(100).optional(),
   brand: z.string().trim().max(60).optional(),
   category: z.string().trim().max(60).optional(),
+  group: z.string().trim().max(100).optional(),
   minPrice: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
   maxPrice: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -42,6 +43,17 @@ function publicMotorcycle<T extends {
 }
 
 export async function publicRoutes(app: FastifyInstance) {
+  app.get("/motorcycle-groups", {
+    schema: { tags: ["public"], summary: "Listar grupos de motocicletas" },
+  }, async (_request, reply) => {
+    const items = await prisma.motorcycleOption.findMany({
+      where: { type: "GROUP" },
+      orderBy: { value: "asc" },
+      select: { id: true, value: true },
+    });
+    return reply.send({ items });
+  });
+
   app.get("/seller-photos/:filename", {
     schema: { tags: ["public"], summary: "Consultar foto pública do perfil de vendedor" },
   }, async (request, reply) => {
@@ -75,6 +87,7 @@ export async function publicRoutes(app: FastifyInstance) {
       status: "AVAILABLE",
       ...(query.brand ? { brand: { equals: query.brand, mode: "insensitive" } } : {}),
       ...(query.category ? { category: { equals: query.category, mode: "insensitive" } } : {}),
+      ...(query.group ? { group: { equals: query.group, mode: "insensitive" } } : {}),
       ...(query.q ? {
         OR: [
           { brand: { contains: query.q, mode: "insensitive" } },

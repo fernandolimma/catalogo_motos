@@ -6,6 +6,7 @@ import { api, sellerPhotoUrl } from "../lib/api";
 import { formatBRL, type Motorcycle, type Seller } from "../lib/types";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
+import { defaultMotorcycleGroup, MotorcycleGroupFilter } from "../components/motorcycle-group-filter";
 
 type CatalogResponse = { items: Motorcycle[]; pagination: { total: number } };
 
@@ -51,9 +52,10 @@ function MotorcycleCard({ motorcycle, sellerSlug }: { motorcycle: Motorcycle; se
 export function HomePage() {
   const [q, setQ] = useState("");
   const [brand, setBrand] = useState("");
+  const [group, setGroup] = useState(defaultMotorcycleGroup);
   const catalog = useQuery({
-    queryKey: ["catalog", q, brand],
-    queryFn: async () => (await api.get<CatalogResponse>("/public/motorcycles", { params: { q: q || undefined, brand: brand || undefined, limit: 12 } })).data,
+    queryKey: ["catalog", q, brand, group],
+    queryFn: async () => (await api.get<CatalogResponse>("/public/motorcycles", { params: { q: q || undefined, brand: brand || undefined, group: group || undefined, limit: 12 } })).data,
   });
   const sellers = useQuery({
     queryKey: ["public-sellers"],
@@ -112,9 +114,11 @@ export function HomePage() {
             <a href="#catalogo"><Button className="h-12 w-full sm:w-auto"><Search size={16} /> Buscar motos</Button></a>
           </div>
 
+          <MotorcycleGroupFilter group={group} onChange={setGroup} />
+
           {catalog.isLoading ? <div className="py-20 text-center text-sm text-muted">Carregando motocicletas...</div> : null}
           {catalog.isError ? <div className="py-20 text-center text-sm text-red-700" role="alert">Não foi possível carregar o catálogo. Tente novamente em instantes.</div> : null}
-          {catalog.data?.items.length === 0 && <div className="rounded-3xl border border-dashed border-ink/15 py-16 text-center">
+          {catalog.data?.items.length === 0 && <div className="mt-8 rounded-3xl border border-dashed border-ink/15 py-16 text-center">
             <p className="text-lg font-bold">Nenhuma motocicleta encontrada</p>
             <p className="mt-2 text-sm text-muted">Ajuste sua busca ou volte em breve para conferir novidades.</p>
           </div>}

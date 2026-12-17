@@ -181,3 +181,46 @@ test("reports compare received leads and their current won stage by source withi
     await app.close();
   }
 });
+
+test("public catalog filters registered groups before pagination and combines other filters", { skip: !databaseUrl }, async () => {
+  if (!databaseUrl || new URL(databaseUrl).pathname !== "/catalogo_whatsapp_test") {
+    throw new Error("WHATSAPP_TEST_DATABASE_URL must point to the isolated catalogo_whatsapp_test database.");
+  }
+  process.env.DATABASE_URL = databaseUrl;
+  const { buildApp } = await import("./app.js");
+  const { prisma } = await import("./db.js");
+  const app = await buildApp();
+  const group = `Grupo-${randomUUID()}`;
+  const otherGroup = `Outro-${randomUUID()}`;
+  const brand = `Marca-${randomUUID()}`;
+  const groupId = randomUUID();
+  const ids = Array.from({ length: 16 }, () => randomUUID());
+  try {
+    await prisma.motorcycleOption.create({ data: { id: groupId, type: "GROUP", value: group } });
+    await prisma.motorcycle.createMany({ data: ids.map((id, index) => ({
+      id, slug: `teste-${id}`, brand, model: index === 0 ? "Modelo desejado" : `Modelo ${index}`,
+      year: "2026", priceCents: 100n, group: index < 3 ? group : otherGroup,
+      isPublished: index !== 2, isFeatured: index >= 3, status: index === 1 ? "SOLD" as const : "AVAILABLE" as const,
+    })) });
+    const groups = await app.inject({ method: "GET", url: "/api/v1/public/motorcycle-groups" });
+    assert.equal(groups.statusCode, 200);
+    assert.ok(groups.json<{ items: Array<{ id: string; value: string }> }>().items.some((item) => item.id === groupId && item.value === group));
+    const query = new URLSearchParams({ group: group.toLowerCase(), brand, limit: "1" });
+    const filtered = await app.inject({ method: "GET", url: `/api/v1/public/motorcycles?${query}` });
+    assert.equal(filtered.statusCode, 200, filtered.body);
+    const result = filtered.json<{ items: Array<{ id: string }>; pagination: { total: number } }>();
+    assert.equal(result.pagination.total, 1);
+    assert.deepEqual(result.items.map(({ id }) => id), [ids[0]]);
+    query.set("q", "inexistente");
+    const noMatch = await app.inject({ method: "GET", url: `/api/v1/public/motorcycles?${query}` });
+    assert.equal(noMatch.statusCode, 200);
+    assert.equal(noMatch.json<{ pagination: { total: number } }>().pagination.total, 0);
+    const all = await app.inject({ method: "GET", url: `/api/v1/public/motorcycles?${new URLSearchParams({ brand, limit: "1" })}` });
+    assert.equal(all.statusCode, 200);
+    assert.equal(all.json<{ pagination: { total: number } }>().pagination.total, 14);
+  } finally {
+    await prisma.motorcycle.deleteMany({ where: { id: { in: ids } } });
+    await prisma.motorcycleOption.deleteMany({ where: { id: groupId } });
+    await app.close();
+  }
+});
