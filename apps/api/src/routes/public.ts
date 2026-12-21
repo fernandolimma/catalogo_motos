@@ -103,7 +103,13 @@ export async function publicRoutes(app: FastifyInstance) {
     const [items, total] = await prisma.$transaction([
       prisma.motorcycle.findMany({
         where,
-        orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
+        orderBy: [
+          { category: { sort: "asc", nulls: "last" } },
+          { brand: "asc" },
+          { model: "asc" },
+          { version: "asc" },
+          { id: "asc" },
+        ],
         skip: (query.page - 1) * query.limit,
         take: query.limit,
         include: { images: { orderBy: { position: "asc" } } },
@@ -166,6 +172,15 @@ export async function publicRoutes(app: FastifyInstance) {
           ...seller.motorcycles.map(({ motorcycle }) => motorcycle),
           ...motorcyclesAvailableToAll,
         ].filter((motorcycle, index, list) => list.findIndex((item) => item.id === motorcycle.id) === index)
+          .sort((left, right) => {
+            if (!left.category && right.category) return 1;
+            if (left.category && !right.category) return -1;
+            return (left.category ?? "").localeCompare(right.category ?? "", "pt-BR", { sensitivity: "base" })
+              || left.brand.localeCompare(right.brand, "pt-BR", { sensitivity: "base" })
+              || left.model.localeCompare(right.model, "pt-BR", { sensitivity: "base" })
+              || (left.version ?? "").localeCompare(right.version ?? "", "pt-BR", { sensitivity: "base" })
+              || left.id.localeCompare(right.id);
+          })
           .map(publicMotorcycle),
       },
     });

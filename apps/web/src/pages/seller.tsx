@@ -21,9 +21,18 @@ export function SellerPage() {
   if (query.isLoading) return <div className="page-wrap py-24 text-center text-sm text-muted">Carregando catálogo...</div>;
   if (query.isError || !query.data) return <div className="page-wrap py-24 text-center"><p className="text-lg font-bold">Este catálogo não está disponível.</p></div>;
   const seller = query.data;
-  const motorcycles = group
+  const filteredMotorcycles = group
     ? seller.motorcycles.filter((motorcycle) => motorcycle.group?.toLocaleLowerCase("pt-BR") === group.toLocaleLowerCase("pt-BR"))
     : seller.motorcycles;
+  const motorcycles = [...filteredMotorcycles].sort((left, right) => {
+    if (!left.category && right.category) return 1;
+    if (left.category && !right.category) return -1;
+    return (left.category ?? "").localeCompare(right.category ?? "", "pt-BR", { sensitivity: "base" })
+      || left.brand.localeCompare(right.brand, "pt-BR", { sensitivity: "base" })
+      || left.model.localeCompare(right.model, "pt-BR", { sensitivity: "base" })
+      || (left.version ?? "").localeCompare(right.version ?? "", "pt-BR", { sensitivity: "base" })
+      || left.id.localeCompare(right.id);
+  });
   document.title = `Catálogo de ${seller.name} | Independência Motos`;
   return (
     <div className="page-wrap py-12 sm:py-16">

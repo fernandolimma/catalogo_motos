@@ -200,6 +200,7 @@ test("public catalog filters registered groups before pagination and combines ot
     await prisma.motorcycle.createMany({ data: ids.map((id, index) => ({
       id, slug: `teste-${id}`, brand, model: index === 0 ? "Modelo desejado" : `Modelo ${index}`,
       year: "2026", priceCents: 100n, group: index < 3 ? group : otherGroup,
+      category: index === 3 ? "Alpha" : index === 4 ? "Beta" : index === 0 ? "Zebra" : null,
       isPublished: index !== 2, isFeatured: index >= 3, status: index === 1 ? "SOLD" as const : "AVAILABLE" as const,
     })) });
     const groups = await app.inject({ method: "GET", url: "/api/v1/public/motorcycle-groups" });
@@ -217,7 +218,17 @@ test("public catalog filters registered groups before pagination and combines ot
     assert.equal(noMatch.json<{ pagination: { total: number } }>().pagination.total, 0);
     const all = await app.inject({ method: "GET", url: `/api/v1/public/motorcycles?${new URLSearchParams({ brand, limit: "1" })}` });
     assert.equal(all.statusCode, 200);
-    assert.equal(all.json<{ pagination: { total: number } }>().pagination.total, 14);
+    const allResult = all.json<{ items: Array<{ category: string | null }>; pagination: { total: number } }>();
+    assert.equal(allResult.pagination.total, 14);
+    assert.equal(allResult.items[0]?.category, "Alpha");
+    const ordered = await app.inject({ method: "GET", url: `/api/v1/public/motorcycles?${new URLSearchParams({ brand, limit: "48" })}` });
+    assert.equal(ordered.statusCode, 200);
+    const orderedCategories = ordered.json<{ items: Array<{ category: string | null }> }>().items.map(({ category }) => category);
+    assert.deepEqual(orderedCategories, [...orderedCategories].sort((left, right) => {
+      if (!left && right) return 1;
+      if (left && !right) return -1;
+      return (left ?? "").localeCompare(right ?? "", "pt-BR", { sensitivity: "base" });
+    }));
   } finally {
     await prisma.motorcycle.deleteMany({ where: { id: { in: ids } } });
     await prisma.motorcycleOption.deleteMany({ where: { id: groupId } });
