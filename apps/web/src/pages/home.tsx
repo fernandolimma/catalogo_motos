@@ -26,7 +26,13 @@ function MotorcycleCard({ motorcycle, sellerSlug }: { motorcycle: Motorcycle; se
         <div className="p-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[.12em] text-muted">{motorcycle.brand}</p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold uppercase tracking-[.12em] text-muted">
+                <span>{motorcycle.brand}</span>
+                {motorcycle.category && <>
+                  <span aria-hidden="true">·</span>
+                  <span>{motorcycle.category}</span>
+                </>}
+              </div>
               <h3 className="mt-1 text-lg font-extrabold tracking-tight">{motorcycle.model}{motorcycle.version ? ` ${motorcycle.version}` : ""}</h3>
             </div>
             <ArrowUpRight className="mt-1 shrink-0 text-muted transition-transform group-hover:-translate-y-1 group-hover:translate-x-1" size={18} />
