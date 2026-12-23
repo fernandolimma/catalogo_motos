@@ -46,6 +46,21 @@ export function PipelinePage() {
   useEffect(() => {
     if (auth.isError) void navigate({ to: "/login" });
   }, [auth.isError, navigate]);
+  useEffect(() => {
+    const elements = [document.documentElement, document.body];
+    const previous = elements.map((element) => ({
+      overflowX: element.style.overflowX,
+      overscrollBehaviorX: element.style.overscrollBehaviorX,
+    }));
+    elements.forEach((element) => {
+      element.style.overflowX = "clip";
+      element.style.overscrollBehaviorX = "none";
+    });
+    return () => elements.forEach((element, index) => {
+      element.style.overflowX = previous[index].overflowX;
+      element.style.overscrollBehaviorX = previous[index].overscrollBehaviorX;
+    });
+  }, []);
 
   const leads = useQuery({
     queryKey: ["kanban-leads"],
@@ -178,7 +193,7 @@ export function PipelinePage() {
 
         {!leads.isLoading && !leads.isError && visibleLeads.length > 0 && (
           <div className="mt-5 max-w-full overflow-hidden">
-            <div data-pipeline-board className="flex w-full min-w-0 touch-pan-x snap-x gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-5">
+            <div data-pipeline-board className="flex w-full min-w-0 touch-pan-x snap-x gap-4 overflow-x-auto overflow-y-hidden overscroll-x-none pb-5">
               {leadStages.map((stage) => {
               const stageLeads = visibleLeads.filter((lead) => lead.stage === stage);
               const isTerminal = stage === "WON" || stage === "LOST";
