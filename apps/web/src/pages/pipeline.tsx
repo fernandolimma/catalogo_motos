@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarDays, Columns3, MessageCircle, Search, UserRound } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, CalendarDays, Columns3, GripVertical, MessageCircle, Search, UserRound } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AdminShell } from "../components/admin-shell";
 import { RemarketingBadge } from "../components/remarketing-badge";
@@ -41,6 +41,7 @@ export function PipelinePage() {
   const [search, setSearch] = useState("");
   const [draggedLead, setDraggedLead] = useState<string | null>(null);
   const [dropStage, setDropStage] = useState<string | null>(null);
+  const touchDrag = useRef<{ lead: Lead; pointerId: number } | null>(null);
   const auth = useQuery({ queryKey: ["session"], queryFn: async () => (await api.get("/auth/me")).data });
   useEffect(() => {
     if (auth.isError) void navigate({ to: "/login" });
@@ -89,6 +90,46 @@ export function PipelinePage() {
     if (details) moveLead.mutate({ id: lead.id, stage, details });
   }
 
+  function startTouchDrag(event: React.PointerEvent<HTMLButtonElement>, lead: Lead) {
+    if (moveLead.isPending) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    touchDrag.current = { lead, pointerId: event.pointerId };
+    setDraggedLead(lead.id);
+  }
+
+  function updateTouchDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    if (touchDrag.current?.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const board = event.currentTarget.closest<HTMLElement>("[data-pipeline-board]");
+    const bounds = board?.getBoundingClientRect();
+    if (board && bounds) {
+      if (event.clientX < bounds.left + 48) board.scrollBy({ left: -18 });
+      if (event.clientX > bounds.right - 48) board.scrollBy({ left: 18 });
+    }
+    const stage = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-pipeline-stage]")?.dataset.pipelineStage;
+    setDropStage(stage ?? null);
+  }
+
+  function finishTouchDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = touchDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const stage = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-pipeline-stage]")?.dataset.pipelineStage ?? dropStage;
+    touchDrag.current = null;
+    setDraggedLead(null);
+    setDropStage(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (stage) void moveToStage(drag.lead, stage);
+  }
+
+  function cancelTouchDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    if (touchDrag.current?.pointerId !== event.pointerId) return;
+    touchDrag.current = null;
+    setDraggedLead(null);
+    setDropStage(null);
+  }
+
   if (auth.isLoading || !auth.isSuccess) {
     return <main className="flex min-h-screen items-center justify-center bg-paper text-sm text-muted">Verificando sessão...</main>;
   }
@@ -96,7 +137,7 @@ export function PipelinePage() {
 
   return (
     <AdminShell userName={currentUser?.name ?? "Usuário"} role={currentUser?.role ?? "SELLER"}>
-      <div className="page-wrap py-4 sm:py-5">
+      <div className="page-wrap min-w-0 py-4 sm:py-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[.18em] text-pine">CRM</p>
@@ -136,13 +177,15 @@ export function PipelinePage() {
         )}
 
         {!leads.isLoading && !leads.isError && visibleLeads.length > 0 && (
-          <div className="mt-5 flex snap-x gap-4 overflow-x-auto pb-5">
-            {leadStages.map((stage) => {
+          <div className="mt-5 max-w-full overflow-hidden">
+            <div data-pipeline-board className="flex w-full min-w-0 touch-pan-x snap-x gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-5">
+              {leadStages.map((stage) => {
               const stageLeads = visibleLeads.filter((lead) => lead.stage === stage);
               const isTerminal = stage === "WON" || stage === "LOST";
               return (
                 <section
                   key={stage}
+                  data-pipeline-stage={stage}
                   aria-label={`${stageLabels[stage]}: ${stageLeads.length} leads`}
                   className={`w-[min(84vw,310px)] shrink-0 snap-start rounded-2xl border p-3 transition-colors sm:w-[300px] ${dropStage === stage ? "border-pine bg-[#eaf0e8]" : "border-black/5 bg-[#eef0eb]"}`}
                   onDragOver={(event) => { event.preventDefault(); setDropStage(stage); }}
@@ -165,21 +208,29 @@ export function PipelinePage() {
                     {stageLeads.map((lead) => (
                       <article
                         key={lead.id}
-                        draggable={!moveLead.isPending}
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData("text/plain", lead.id);
-                          event.dataTransfer.effectAllowed = "move";
-                          setDraggedLead(lead.id);
-                        }}
-                        onDragEnd={() => { setDraggedLead(null); setDropStage(null); }}
-                        className={`cursor-grab rounded-xl border border-black/5 bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing ${draggedLead === lead.id ? "opacity-50" : ""}`}
+                        className={`rounded-xl border border-black/5 bg-white p-3.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${draggedLead === lead.id ? "opacity-50" : ""}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <h3 className="truncate text-sm font-bold text-ink">{lead.name}</h3>
                             <Link className="mt-1 inline-block text-xs text-pine hover:underline" to="/admin/whatsapp" search={{ leadId: lead.id }}>{lead.phone}</Link>
                           </div>
-                          <span className={`shrink-0 rounded-lg px-2 py-1 text-[9px] font-bold ${isTerminal ? "bg-paper text-muted" : "bg-[#f3f6e8] text-pine"}`}>{lead.source}</span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className={`rounded-lg px-2 py-1 text-[9px] font-bold ${isTerminal ? "bg-paper text-muted" : "bg-[#f3f6e8] text-pine"}`}>{lead.source}</span>
+                            <button
+                              type="button"
+                              aria-label={`Arrastar ${lead.name} para outra etapa`}
+                              title="Arraste para mover entre etapas"
+                              className="touch-none rounded-md p-1 text-muted active:bg-paper active:text-pine"
+                              disabled={moveLead.isPending}
+                              onPointerDown={(event) => startTouchDrag(event, lead)}
+                              onPointerMove={updateTouchDrag}
+                              onPointerUp={finishTouchDrag}
+                              onPointerCancel={cancelTouchDrag}
+                            >
+                              <GripVertical size={16} />
+                            </button>
+                          </div>
                         </div>
                         {lead.isRemarketing && <div className="mt-2"><RemarketingBadge /></div>}
                         <Link
@@ -210,7 +261,8 @@ export function PipelinePage() {
                   </div>
                 </section>
               );
-            })}
+              })}
+            </div>
           </div>
         )}
       </div>
